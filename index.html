@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAIA Pong — AI Summit</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#0a0a0f;
+  font-family:'Courier New',monospace;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-height:100vh;
+  overflow:hidden;
+  position:relative;
+}
+.bg-layer {
+  position:fixed;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  pointer-events:none;
+  gap:8px;
+}
+.bg-big {
+  font-size:clamp(60px,14vw,110px);
+  font-weight:900;
+  color:rgba(160,100,255,0.18);
+  letter-spacing:0.18em;
+  white-space:nowrap;
+  font-family:Georgia,serif;
+  text-shadow:0 0 60px rgba(140,80,255,0.25);
+}
+.bg-summit {
+  font-size:clamp(24px,7vw,42px);
+  font-weight:900;
+  color:rgba(160,100,255,0.13);
+  letter-spacing:0.3em;
+  white-space:nowrap;
+  font-family:Georgia,serif;
+}
+.bg-small {
+  font-size:clamp(8px,1.8vw,11px);
+  color:rgba(160,100,255,0.18);
+  letter-spacing:0.4em;
+  white-space:nowrap;
+  text-transform:uppercase;
+}
+#ui {
+  position:relative;
+  z-index:2;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  padding:8px;
+}
+.topbar {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  width:min(480px,95vw);
+}
+.label { font-size:9px; color:rgba(255,255,255,0.3); letter-spacing:0.2em; text-transform:uppercase; }
+.scores { display:flex; gap:14px; align-items:center; }
+.sc { font-size:40px; font-weight:700; color:#fff; min-width:36px; text-align:center; line-height:1; font-family:Georgia,serif; }
+.sep { color:rgba(255,255,255,0.2); font-size:18px; }
+.wrap { position:relative; }
+canvas {
+  display:block;
+  border:1px solid rgba(160,100,255,0.25);
+  border-radius:6px;
+  cursor:crosshair;
+  touch-action:none;
+  max-width:95vw;
+}
+#overlay {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:14px;
+  border-radius:6px;
+  background:rgba(10,10,15,0.7);
+}
+.otitle { font-size:32px; font-weight:700; color:#fff; letter-spacing:0.2em; font-family:Georgia,serif; }
+.obtn {
+  background:#7c3aed;
+  border:none;
+  border-radius:4px;
+  color:#fff;
+  font-family:'Courier New',monospace;
+  font-size:12px;
+  padding:10px 28px;
+  cursor:pointer;
+  letter-spacing:0.12em;
+  text-transform:uppercase;
+  transition:background 0.15s;
+}
+.obtn:hover { background:#6d28d9; }
+.otoggle {
+  font-size:10px;
+  cursor:pointer;
+  background:none;
+  border:none;
+  color:rgba(255,255,255,0.4);
+  font-family:'Courier New',monospace;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.otoggle:hover { color:rgba(255,255,255,0.7); }
+.botbar {
+  display:flex;
+  justify-content:space-between;
+  width:min(480px,95vw);
+}
+.hint { font-size:9px; color:rgba(255,255,255,0.2); letter-spacing:0.1em; }
+</style>
+</head>
+<body>
+
+<div class="bg-layer">
+  <div class="bg-big">MAIA</div>
+  <div class="bg-summit">AI SUMMIT</div>
+  <div class="bg-small">Marshall Artificial Intelligence Association</div>
+</div>
+
+<div id="ui">
+  <div class="topbar">
+    <div class="label">MAIA · AI Summit</div>
+    <div class="scores">
+      <div class="sc" id="s1">0</div>
+      <div class="sep">:</div>
+      <div class="sc" id="s2">0</div>
+    </div>
+    <div class="label" id="modlabel">1P</div>
+  </div>
+  <div class="wrap">
+    <canvas id="c"></canvas>
+    <div id="overlay">
+      <div class="otitle">PONG</div>
+      <button class="obtn" id="startbtn">START</button>
+      <button class="otoggle" id="modetoggle">Switch to 2-player</button>
+    </div>
+  </div>
+  <div class="botbar">
+    <div class="hint" id="h1">move mouse or touch</div>
+    <div class="hint" id="h2">ai opponent</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const W = Math.min(480, window.innerWidth * 0.95);
+const H = Math.round(W * 0.58);
+canvas.width = W;
+canvas.height = H;
+
+const PW = Math.max(6, Math.round(W * 0.022));
+const PH = Math.round(H * 0.2);
+const BR = Math.max(4, Math.round(W * 0.014));
+const PM = Math.round(W * 0.025);
+const SINIT = W * 0.0055;
+const SMAX = W * 0.017;
+
+let two = false, running = false, raf = null;
+let p1y = H/2, p2y = H/2, mousey = H/2, t2y = H/2;
+let bx = W/2, by = H/2, bvx = SINIT, bvy = SINIT * 0.6;
+let sc1 = 0, sc2 = 0, last = 0;
+
+function clamp(v,lo,hi){ return v<lo?lo:v>hi?hi:v; }
+
+function resetBall(dir){
+  bx=W/2; by=H/2;
+  const a=(Math.random()-0.5)*0.7;
+  bvx=SINIT*dir;
+  bvy=SINIT*Math.sin(a)*2;
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+
+  ctx.strokeStyle='rgba(160,100,255,0.15)';
+  ctx.lineWidth=1;
+  ctx.setLineDash([5,7]);
+  ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle='#c084fc';
+  ctx.shadowColor='rgba(192,132,252,0.7)';
+  ctx.shadowBlur=10;
+  ctx.fillRect(PM, p1y-PH/2, PW, PH);
+  ctx.fillRect(W-PM-PW, p2y-PH/2, PW, PH);
+
+  ctx.beginPath();
+  ctx.arc(bx, by, BR, 0, Math.PI*2);
+  ctx.shadowColor='rgba(216,180,254,0.9)';
+  ctx.shadowBlur=14;
+  ctx.fillStyle='#e9d5ff';
+  ctx.fill();
+  ctx.shadowBlur=0;
+}
+
+function update(dt){
+  const f=dt/16.67;
+  p1y=clamp(mousey, PH/2, H-PH/2);
+
+  if(two){
+    p2y=clamp(t2y, PH/2, H-PH/2);
+  } else {
+    const spd=Math.min(Math.abs(bvx)*0.65+1.5, W*0.011);
+    p2y+=clamp(by-p2y, -spd*f, spd*f);
+    p2y=clamp(p2y, PH/2, H-PH/2);
+  }
+
+  bx+=bvx*f;
+  by+=bvy*f;
+
+  if(by-BR<0){ by=BR; bvy=Math.abs(bvy); }
+  if(by+BR>H){ by=H-BR; bvy=-Math.abs(bvy); }
+
+  const lx=PM+PW, rx=W-PM-PW;
+
+  if(bvx<0 && bx-BR<=lx && bx-BR>=PM-BR && Math.abs(by-p1y)<PH/2+BR){
+    bx=lx+BR;
+    const off=(by-p1y)/(PH/2);
+    const spd=Math.min(Math.hypot(bvx,bvy)+0.4, SMAX);
+    bvx=Math.abs(spd*Math.cos(off*1.1));
+    bvy=spd*Math.sin(off*1.1)*1.5;
+  }
+
+  if(bvx>0 && bx+BR>=rx && bx+BR<=W-PM+BR && Math.abs(by-p2y)<PH/2+BR){
+    bx=rx-BR;
+    const off=(by-p2y)/(PH/2);
+    const spd=Math.min(Math.hypot(bvx,bvy)+0.4, SMAX);
+    bvx=-Math.abs(spd*Math.cos(off*1.1));
+    bvy=spd*Math.sin(off*1.1)*1.5;
+  }
+
+  if(bx+BR<0){ sc2++; document.getElementById('s2').textContent=sc2; resetBall(1); }
+  if(bx-BR>W){ sc1++; document.getElementById('s1').textContent=sc1; resetBall(-1); }
+}
+
+function loop(ts){
+  const dt=last?Math.min(ts-last,50):16.67;
+  last=ts;
+  update(dt);
+  draw();
+  raf=requestAnimationFrame(loop);
+}
+
+function startGame(){
+  sc1=0; sc2=0;
+  document.getElementById('s1').textContent='0';
+  document.getElementById('s2').textContent='0';
+  resetBall(Math.random()>0.5?1:-1);
+  running=true;
+  document.getElementById('overlay').style.display='none';
+  last=0;
+  if(raf) cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(loop);
+}
+
+document.getElementById('startbtn').addEventListener('click', startGame);
+
+document.getElementById('modetoggle').addEventListener('click', ()=>{
+  two=!two;
+  document.getElementById('modetoggle').textContent=two?'Switch to 1-player':'Switch to 2-player';
+  document.getElementById('modlabel').textContent=two?'2P':'1P';
+  document.getElementById('h2').textContent=two?'right side / W·S':'ai opponent';
+  document.getElementById('h1').textContent=two?'left side / ↑↓':'move mouse or touch';
+});
+
+function getY(e){ const r=canvas.getBoundingClientRect(); return e.clientY-r.top; }
+
+document.addEventListener('mousemove', e=>{ mousey=getY(e); });
+canvas.addEventListener('mousemove', e=>{ mousey=getY(e); });
+
+canvas.addEventListener('touchstart', e=>e.preventDefault(), {passive:false});
+canvas.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  const r=canvas.getBoundingClientRect();
+  for(let t of e.touches){
+    const cx=t.clientX-r.left, cy=t.clientY-r.top;
+    if(cx<W/2) mousey=cy; else t2y=cy;
+  }
+},{passive:false});
+
+document.addEventListener('keydown', e=>{
+  if(!running){ if(e.code==='Space'||e.code==='Enter'){ startGame(); e.preventDefault(); } return; }
+  const step=H*0.07;
+  if(e.key==='ArrowUp'){ mousey=clamp(mousey-step,PH/2,H-PH/2); e.preventDefault(); }
+  if(e.key==='ArrowDown'){ mousey=clamp(mousey+step,PH/2,H-PH/2); e.preventDefault(); }
+  if(two){
+    if(e.key==='w'||e.key==='W') t2y=clamp(t2y-step,PH/2,H-PH/2);
+    if(e.key==='s'||e.key==='S') t2y=clamp(t2y+step,PH/2,H-PH/2);
+  }
+});
+
+draw();
+</script>
+</body>
+</html>
